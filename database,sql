@@ -46,6 +46,25 @@ INSERT INTO `especies` (`id_especie`, `nome`, `descricao`) VALUES
 -- --------------------------------------------------------
 
 --
+-- Estrutura para tabela `tipo_usuario`
+--
+
+CREATE TABLE `tipo_usuario` (
+  `id_tipo_usuario` int(11) NOT NULL,
+  `descricao` varchar(50) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Despejando dados para a tabela `tipo_usuario`
+--
+
+INSERT INTO `tipo_usuario` (`id_tipo_usuario`, `descricao`) VALUES
+(1, 'ONG'),
+(2, 'Pessoa Fisica');
+
+-- --------------------------------------------------------
+
+--
 -- Estrutura para tabela `enderecos`
 --
 
@@ -69,17 +88,30 @@ CREATE TABLE `enderecos` (
 --
 
 CREATE TABLE `usuarios` (
-  `id` int(11) NOT NULL,
+  `id_usuario` int(11) NOT NULL,
   `nome` varchar(255) NOT NULL,
   `email` varchar(255) NOT NULL,
   `senha` varchar(255) NOT NULL,
-  `tipo_usuario` enum('ONG','Pessoa Fisica') NOT NULL,
+  `id_tipo_usuario` int(11) NOT NULL,
   `documento` varchar(20) DEFAULT NULL,
   `id_endereco` int(11) DEFAULT NULL,
-  `telefone` varchar(20) DEFAULT NULL,
   `descricao` text DEFAULT NULL,
   `status` enum('Ativo','Inativo','Bloqueado') DEFAULT 'Ativo',
   `data_cadastro` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Estrutura para tabela `telefones`
+--
+
+CREATE TABLE `telefones` (
+  `id_telefone` int(11) NOT NULL,
+  `id_usuario` int(11) NOT NULL,
+  `descricao` varchar(50) DEFAULT NULL,
+  `ddd` varchar(3) NOT NULL,
+  `numero` varchar(10) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -89,7 +121,7 @@ CREATE TABLE `usuarios` (
 --
 
 CREATE TABLE `animais` (
-  `id` int(11) NOT NULL,
+  `id_animais` int(11) NOT NULL,
   `nome` varchar(255) NOT NULL,
   `id_especie` int(11) NOT NULL,
   `especie_outro` varchar(100) DEFAULT NULL,
@@ -115,7 +147,7 @@ CREATE TABLE `animais` (
 --
 
 CREATE TABLE `interesses_adocao` (
-  `id` int(11) NOT NULL,
+  `id_interesses_adocao` int(11) NOT NULL,
   `id_animal` int(11) NOT NULL,
   `id_interessado` int(11) NOT NULL,
   `status` enum('Pendente','Em Análise','Aprovado','Rejeitado','Adotado') DEFAULT 'Pendente',
@@ -168,6 +200,13 @@ ALTER TABLE `especies`
   ADD UNIQUE KEY `nome` (`nome`);
 
 --
+-- Índices de tabela `tipo_usuario`
+--
+ALTER TABLE `tipo_usuario`
+  ADD PRIMARY KEY (`id_tipo_usuario`),
+  ADD UNIQUE KEY `descricao` (`descricao`);
+
+--
 -- Índices de tabela `enderecos`
 --
 ALTER TABLE `enderecos`
@@ -177,15 +216,23 @@ ALTER TABLE `enderecos`
 -- Índices de tabela `usuarios`
 --
 ALTER TABLE `usuarios`
-  ADD PRIMARY KEY (`id`),
+  ADD PRIMARY KEY (`id_usuario`),
   ADD UNIQUE KEY `email` (`email`),
+  ADD KEY `id_tipo_usuario` (`id_tipo_usuario`),
   ADD KEY `id_endereco` (`id_endereco`);
+
+--
+-- Índices de tabela `telefones`
+--
+ALTER TABLE `telefones`
+  ADD PRIMARY KEY (`id_telefone`),
+  ADD KEY `id_usuario` (`id_usuario`);
 
 --
 -- Índices de tabela `animais`
 --
 ALTER TABLE `animais`
-  ADD PRIMARY KEY (`id`),
+  ADD PRIMARY KEY (`id_animais`),
   ADD KEY `id_usuario` (`id_usuario`),
   ADD KEY `id_especie` (`id_especie`);
 
@@ -193,7 +240,7 @@ ALTER TABLE `animais`
 -- Índices de tabela `interesses_adocao`
 --
 ALTER TABLE `interesses_adocao`
-  ADD PRIMARY KEY (`id`),
+  ADD PRIMARY KEY (`id_interesses_adocao`),
   ADD KEY `id_animal` (`id_animal`),
   ADD KEY `id_interessado` (`id_interessado`);
 
@@ -224,6 +271,12 @@ ALTER TABLE `especies`
   MODIFY `id_especie` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
+-- AUTO_INCREMENT de tabela `tipo_usuario`
+--
+ALTER TABLE `tipo_usuario`
+  MODIFY `id_tipo_usuario` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+
+--
 -- AUTO_INCREMENT de tabela `enderecos`
 --
 ALTER TABLE `enderecos`
@@ -233,19 +286,25 @@ ALTER TABLE `enderecos`
 -- AUTO_INCREMENT de tabela `usuarios`
 --
 ALTER TABLE `usuarios`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
+  MODIFY `id_usuario` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT de tabela `telefones`
+--
+ALTER TABLE `telefones`
+  MODIFY `id_telefone` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT de tabela `animais`
 --
 ALTER TABLE `animais`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
+  MODIFY `id_animais` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT de tabela `interesses_adocao`
 --
 ALTER TABLE `interesses_adocao`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `id_interesses_adocao` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT de tabela `adocoes`
@@ -267,35 +326,42 @@ ALTER TABLE `historico_adocao`
 -- Restrições para tabela `usuarios`
 --
 ALTER TABLE `usuarios`
-  ADD CONSTRAINT `usuarios_ibfk_1` FOREIGN KEY (`id_endereco`) REFERENCES `enderecos` (`id_endereco`) ON DELETE SET NULL;
+  ADD CONSTRAINT `usuarios_ibfk_1` FOREIGN KEY (`id_tipo_usuario`) REFERENCES `tipo_usuario` (`id_tipo_usuario`),
+  ADD CONSTRAINT `usuarios_ibfk_2` FOREIGN KEY (`id_endereco`) REFERENCES `enderecos` (`id_endereco`) ON DELETE SET NULL;
+
+--
+-- Restrições para tabela `telefones`
+--
+ALTER TABLE `telefones`
+  ADD CONSTRAINT `telefones_ibfk_1` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE;
 
 --
 -- Restrições para tabela `animais`
 --
 ALTER TABLE `animais`
-  ADD CONSTRAINT `animais_ibfk_1` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id`),
+  ADD CONSTRAINT `animais_ibfk_1` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`),
   ADD CONSTRAINT `animais_ibfk_2` FOREIGN KEY (`id_especie`) REFERENCES `especies` (`id_especie`);
 
 --
 -- Restrições para tabela `interesses_adocao`
 --
 ALTER TABLE `interesses_adocao`
-  ADD CONSTRAINT `interesses_adocao_ibfk_1` FOREIGN KEY (`id_animal`) REFERENCES `animais` (`id`),
-  ADD CONSTRAINT `interesses_adocao_ibfk_2` FOREIGN KEY (`id_interessado`) REFERENCES `usuarios` (`id`);
+  ADD CONSTRAINT `interesses_adocao_ibfk_1` FOREIGN KEY (`id_animal`) REFERENCES `animais` (`id_animais`),
+  ADD CONSTRAINT `interesses_adocao_ibfk_2` FOREIGN KEY (`id_interessado`) REFERENCES `usuarios` (`id_usuario`);
 
 --
 -- Restrições para tabela `adocoes`
 --
 ALTER TABLE `adocoes`
-  ADD CONSTRAINT `adocoes_ibfk_1` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `adocoes_ibfk_2` FOREIGN KEY (`id_animal`) REFERENCES `animais` (`id`) ON DELETE CASCADE;
+  ADD CONSTRAINT `adocoes_ibfk_1` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE,
+  ADD CONSTRAINT `adocoes_ibfk_2` FOREIGN KEY (`id_animal`) REFERENCES `animais` (`id_animais`) ON DELETE CASCADE;
 
 --
 -- Restrições para tabela `historico_adocao`
 --
 ALTER TABLE `historico_adocao`
-  ADD CONSTRAINT `historico_adocao_ibfk_1` FOREIGN KEY (`id_animal`) REFERENCES `animais` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `historico_adocao_ibfk_2` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id`) ON DELETE SET NULL;
+  ADD CONSTRAINT `historico_adocao_ibfk_1` FOREIGN KEY (`id_animal`) REFERENCES `animais` (`id_animais`) ON DELETE CASCADE,
+  ADD CONSTRAINT `historico_adocao_ibfk_2` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE SET NULL;
 
 COMMIT;
 
