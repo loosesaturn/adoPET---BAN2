@@ -1,6 +1,8 @@
 <?php
+// AdoPET/dashboard.php
 require_once 'db.php';
 require_once 'helpers.php'; 
+session_start();
 $page_title = 'Meu Painel - AdoPET';
 
 include 'templates/header.php';
@@ -14,12 +16,11 @@ if (!isset($_SESSION['user_id'])) {
 $user_id = $_SESSION['user_id'];
 $conn = get_db_connection();
 
-// Buscando o perfil do usuário (id_usuario e id_tipo_usuario são as chaves corretas)
 $sql_perfil = "
     SELECT u.*, tu.descricao AS tipo_usuario 
     FROM usuarios u
-    JOIN tipo_usuario tu ON u.id_tipo_usuario = tu.id_tipo_usuario
-    WHERE u.id_usuario = ? 
+    JOIN tipo_usuario tu ON u.id_tipo_usuario = tu.id
+    WHERE u.id = ? 
 ";
 $stmt_perfil = $conn->prepare($sql_perfil);
 $stmt_perfil->bind_param("i", $user_id);
@@ -27,10 +28,27 @@ $stmt_perfil->execute();
 $perfil_usuario = $stmt_perfil->get_result()->fetch_assoc();
 $stmt_perfil->close();
 
-$user_type = $perfil_usuario['tipo_usuario'] ?? 'Visitante'; 
+if (!$perfil_usuario) {
+    die("Erro: Usuário não encontrado.");
+}
+$user_type = $perfil_usuario['tipo_usuario'];
 
-$telefone = $perfil_usuario['telefone'] ?? 'Não informado';
-$endereco = $perfil_usuario['endereco'] ?? 'Não informado';
+$telefone_stmt = $conn->prepare("SELECT CONCAT(ddd, ' ', numero) as telefone FROM telefones WHERE id_usuario = ? LIMIT 1");
+$telefone_stmt->bind_param("i", $user_id);
+$telefone_stmt->execute();
+$telefone_result = $telefone_stmt->get_result()->fetch_assoc();
+$telefone = $telefone_result['telefone'] ?? 'Não informado';
+$telefone_stmt->close();
+
+$endereco = 'Não informado';
+if (!empty($perfil_usuario['id_endereco'])) {
+    $endereco_stmt = $conn->prepare("SELECT CONCAT(rua, ', ', numero) as endereco FROM enderecos WHERE id = ? LIMIT 1");
+    $endereco_stmt->bind_param("i", $perfil_usuario['id_endereco']);
+    $endereco_stmt->execute();
+    $endereco_result = $endereco_stmt->get_result()->fetch_assoc();
+    $endereco = $endereco_result['endereco'] ?? 'Não informado';
+    $endereco_stmt->close();
+}
 
 $meus_animais = [];
 $interesses_recebidos = [];
@@ -40,7 +58,7 @@ if ($user_type == 'ONG' || $user_type == 'Pessoa Fisica') {
     $stmt_animais = $conn->prepare("
         SELECT a.*, e.nome AS nome_especie 
         FROM animais a
-        JOIN especies e ON a.id_especie = e.id_especie
+        JOIN especies e ON a.id_especie = e.id
         WHERE a.id_usuario = ? 
         ORDER BY a.data_cadastro DESC
     ");
@@ -51,12 +69,13 @@ if ($user_type == 'ONG' || $user_type == 'Pessoa Fisica') {
 
     $sql_interesses = "
         SELECT ia.*, a.nome as nome_animal, u.nome as nome_interessado, u.email as email_interessado, 
-        (SELECT CONCAT(ddd, ' ', numero) FROM telefones WHERE id_usuario = u.id_usuario LIMIT 1) as telefone_interessado
+        (SELECT CONCAT(ddd, ' ', numero) FROM telefones WHERE id_usuario = u.id LIMIT 1) as telefone_interessado
         FROM interesses_adocao ia
-        JOIN animais a ON ia.id_animal = a.id_animais
-        JOIN usuarios u ON ia.id_interessado = u.id_usuario
+        JOIN animais a ON ia.id_animal = a.id
+        JOIN usuarios u ON ia.id_interessado = u.id
         WHERE a.id_usuario = ?
-        ORDER BY ia.data_interesse DESC";
+        ORDER BY ia.data_interesse DESC
+    ";
     $stmt_interesses = $conn->prepare($sql_interesses);
     $stmt_interesses->bind_param("i", $user_id);
     $stmt_interesses->execute();
@@ -66,12 +85,13 @@ if ($user_type == 'ONG' || $user_type == 'Pessoa Fisica') {
 
 if ($user_type == 'Pessoa Fisica') {
     $sql_enviados = "
-        SELECT ia.*, a.nome as nome_animal, a.id_animais as id_animal, u.nome as nome_doador
+        SELECT ia.*, a.nome as nome_animal, a.id as id_animal_fk, u.nome as nome_doador
         FROM interesses_adocao ia
-        JOIN animais a ON ia.id_animal = a.id_animais
-        JOIN usuarios u ON a.id_usuario = u.id_usuario
+        JOIN animais a ON ia.id_animal = a.id
+        JOIN usuarios u ON a.id_usuario = u.id
         WHERE ia.id_interessado = ?
-        ORDER BY ia.data_interesse DESC";
+        ORDER BY ia.data_interesse DESC
+    ";
     $stmt_enviados = $conn->prepare($sql_enviados);
     $stmt_enviados->bind_param("i", $user_id);
     $stmt_enviados->execute();
@@ -84,12 +104,11 @@ $conn->close();
 
 <section class="dashboard">
     <h1>Olá, <?php echo htmlspecialchars($_SESSION['user_name']); ?>!</h1>
-
     <div class="profile-info-summary">
         <p><strong>Tipo de Usuário:</strong> <?php echo htmlspecialchars($user_type); ?></p>
         <p><strong>E-mail:</strong> <?php echo htmlspecialchars($perfil_usuario['email']); ?></p>
-        <p><strong>Telefone:</strong> <?php echo htmlspecialchars($telefone ?: 'Não informado'); ?></p>
-        <p><strong>Endereço:</strong> <?php echo htmlspecialchars($endereco ?: 'Não informado'); ?></p>
+        <p><strong>Telefone:</strong> <?php echo htmlspecialchars($telefone); ?></p>
+        <p><strong>Endereço:</strong> <?php echo htmlspecialchars($endereco); ?></p>
         <?php if ($user_type == 'ONG'): ?>
             <p><strong>Descrição da ONG:</strong> <?php echo htmlspecialchars($perfil_usuario['descricao'] ?: 'Não informada'); ?></p>
         <?php endif; ?>
@@ -105,13 +124,16 @@ $conn->close();
         <div class="galeria-animais">
             <?php if (!empty($meus_animais)): ?>
                 <?php foreach ($meus_animais as $animal): 
-                    $is_adotado = ($animal['status'] === 'Adotado');
+                    $is_adotado = !$animal['disponivel'];
                 ?>
                     <div class="animal-card <?php echo $is_adotado ? 'card-adotado' : ''; ?>">
-                        <img src="uploads/<?php echo htmlspecialchars($animal['foto_url']); ?>" alt="Foto do <?php echo htmlspecialchars($animal['nome']); ?>">
+                        <img src="<?php echo $animal['foto_url'] 
+                            ? 'uploads/' . htmlspecialchars($animal['foto_url']) 
+                            : 'static/img/placeholder.png'; ?>" 
+                            alt="Foto do <?php echo htmlspecialchars($animal['nome']); ?>">
                         <h3><?php echo htmlspecialchars($animal['nome']); ?></h3>
                         <p>
-                          <?php echo htmlspecialchars($animal['nome_especie']); ?> 
+                            <?php echo htmlspecialchars($animal['nome_especie']); ?> 
                             - 
                             <?php echo $is_adotado 
                                 ? '<span class="status-badge status-adotado">Adotado</span>' 
@@ -119,8 +141,8 @@ $conn->close();
                             ?>
                         </p>
                         <div class="card-actions">
-                            <a href="animal_detalhes.php?id=<?php echo $animal['id_animais']; ?>" class="btn-small btn-secondary">Ver</a>
-                            <a href="editar_animal.php?id=<?php echo $animal['id_animais']; ?>" class="btn-small btn-edit">Editar</a>
+                            <a href="animal_detalhes.php?id=<?php echo $animal['id']; ?>" class="btn-small btn-secondary">Ver</a>
+                            <a href="editar_animal.php?id=<?php echo $animal['id']; ?>" class="btn-small btn-secondary">Editar</a>
                         </div>
                     </div>
                 <?php endforeach; ?>
@@ -144,13 +166,11 @@ $conn->close();
                         <?php if ($interesse['status'] == 'Pendente'): ?>
                         <div class="interest-actions">
                             <form action="gerenciar_interesse.php" method="POST" style="display:inline-block;">
-                                <?php csrf_input_field(); ?>
                                 <input type="hidden" name="interesse_id" value="<?php echo $interesse['id']; ?>">
                                 <input type="hidden" name="action" value="aprovar">
                                 <button type="submit" class="btn-small btn-approve">Aprovar</button>
                             </form>
                             <form action="gerenciar_interesse.php" method="POST" style="display:inline-block;">
-                                <?php csrf_input_field(); ?>
                                 <input type="hidden" name="interesse_id" value="<?php echo $interesse['id']; ?>">
                                 <input type="hidden" name="action" value="rejeitar">
                                 <button type="submit" class="btn-small btn-reject">Rejeitar</button>
@@ -158,7 +178,6 @@ $conn->close();
                         </div>
                         <?php elseif ($interesse['status'] == 'Aprovado'): ?>
                             <form action="gerenciar_interesse.php" method="POST">
-                                 <?php csrf_input_field(); ?>
                                  <input type="hidden" name="interesse_id" value="<?php echo $interesse['id']; ?>">
                                  <input type="hidden" name="action" value="marcar_adotado">
                                  <button type="submit" class="btn-small btn-adopt">Marcar como Adotado</button>
@@ -170,7 +189,6 @@ $conn->close();
         <?php else: ?>
             <p class="info-message">Nenhum interesse recebido ainda.</p>
         <?php endif; ?>
-
     <?php endif; ?>
 
     <?php if ($user_type == 'Pessoa Fisica'): ?>
@@ -184,7 +202,7 @@ $conn->close();
                         <p><strong>Doador:</strong> <?php echo htmlspecialchars($interesse['nome_doador']); ?></p>
                         <p><strong>Seu Status:</strong> <span class="status-badge status-<?php echo strtolower(str_replace(' ', '_', $interesse['status'])); ?>"><?php echo htmlspecialchars($interesse['status']); ?></span></p>
                         <p><strong>Sua Mensagem:</strong> <?php echo nl2br(htmlspecialchars($interesse['mensagem_interessado'] ?: 'Nenhuma mensagem.')); ?></p>
-                        <a href="animal_detalhes.php?id=<?php echo $interesse['id_animal']; ?>" class="btn-small btn-secondary">Ver Animal</a>
+                        <a href="animal_detalhes.php?id=<?php echo $interesse['id_animal_fk']; ?>" class="btn-small btn-secondary">Ver Animal</a>
                     </div>
                 <?php endforeach; ?>
             </div>
@@ -192,7 +210,6 @@ $conn->close();
             <p class="info-message">Você ainda não manifestou interesse em nenhum animal.</p>
         <?php endif; ?>
     <?php endif; ?>
-
 </section>
 
 <?php include 'templates/footer.php'; ?>

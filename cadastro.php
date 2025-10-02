@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         set_flash_message('A senha deve ter no mínimo 6 caracteres.', 'danger');
     } else {
         $conn = get_db_connection();
-        $stmt = $conn->prepare("SELECT id_usuario FROM usuarios WHERE email = ?");
+        $stmt = $conn->prepare("SELECT id FROM usuarios WHERE email = ?");
         $stmt->bind_param("s", $email);
         $stmt->execute();
         $result = $stmt->get_result();

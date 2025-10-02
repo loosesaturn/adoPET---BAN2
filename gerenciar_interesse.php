@@ -1,13 +1,13 @@
 <?php
 // AdoPET/gerenciar_interesse.php
-require_once 'helpers.php';
+require_once 'db.php';
+require_once 'helpers.php'; 
+session_start();
 
 if (!isset($_SESSION['user_id']) || $_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: login.php');
     exit();
 }
-
-require_once 'db.php';
 
 function log_historico_adocao($conn, $id_animal, $campo, $valor_anterior, $valor_novo, $id_usuario) {
     if (!$conn) return; 
@@ -24,7 +24,6 @@ function log_historico_adocao($conn, $id_animal, $campo, $valor_anterior, $valor
     }
 }
 
-
 $interesse_id = $_POST['interesse_id'] ?? null;
 $action = $_POST['action'] ?? null;
 $user_id = $_SESSION['user_id'];
@@ -38,10 +37,10 @@ if (!$interesse_id || !$action) {
 $conn = get_db_connection();
 
 $stmt = $conn->prepare("
-    SELECT ia.id_interesses_adocao, ia.id_animal, ia.id_interessado, ia.status AS status_anterior, a.id_usuario 
+    SELECT ia.id, ia.id_animal, ia.id_interessado, ia.status AS status_anterior, a.id_usuario 
     FROM interesses_adocao ia 
-    JOIN animais a ON ia.id_animal = a.id_animais 
-    WHERE ia.id_interesses_adocao = ?
+    JOIN animais a ON ia.id_animal = a.id
+    WHERE ia.id = ?
 ");
 $stmt->bind_param("i", $interesse_id);
 $stmt->execute();
@@ -76,15 +75,14 @@ switch ($action) {
     case 'marcar_adotado':
         $conn->begin_transaction();
         try {
-
-            $stmt_animal = $conn->prepare("UPDATE animais SET disponivel = FALSE WHERE id_animais = ?");
+            $stmt_animal = $conn->prepare("UPDATE animais SET disponivel = 0 WHERE id = ?");
             $stmt_animal->bind_param("i", $animal_id);
             $stmt_animal->execute();
             $stmt_animal->close();
             
-            log_historico_adocao($conn, $animal_id, 'disponivel', 'TRUE', 'FALSE', $user_id);
+            log_historico_adocao($conn, $animal_id, 'disponivel', '1', '0', $user_id);
 
-            $stmt_interesse = $conn->prepare("UPDATE interesses_adocao SET status = 'Adotado' WHERE id_interesses_adocao = ?");
+            $stmt_interesse = $conn->prepare("UPDATE interesses_adocao SET status = 'Adotado' WHERE id = ?");
             $stmt_interesse->bind_param("i", $interesse_id);
             $stmt_interesse->execute();
             $stmt_interesse->close();
@@ -109,7 +107,7 @@ switch ($action) {
 }
 
 if (!empty($new_status)) {
-    $stmt = $conn->prepare("UPDATE interesses_adocao SET status = ? WHERE id_interesses_adocao = ?");
+    $stmt = $conn->prepare("UPDATE interesses_adocao SET status = ? WHERE id = ?");
     $stmt->bind_param("si", $new_status, $interesse_id);
     
     if ($stmt->execute()) {
@@ -131,3 +129,4 @@ if (!empty($new_status)) {
 $conn->close();
 header('Location: dashboard.php');
 exit();
+?>

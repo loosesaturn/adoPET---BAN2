@@ -954,7 +954,7 @@ p:has(strong:contains('Vermifugado'))::before { content: '\f478'; }
     padding-left: 25px;
 }
 .static-page-content ul li::before {
-    content: '🐾';
+    content: '🐾 ';
     color: var(--amarelo);
     position: absolute;
     left: 0;
@@ -1218,7 +1218,7 @@ footer {
 }
 
 .stats-section::before {
-    content: '🐾';
+    content: '🐾 ';
     position: absolute;
     top: 20px;
     left: 20px;
@@ -1533,4 +1533,14 @@ footer {
     .sobre-hero-content h1 {
         font-size: 2.5rem;
     }
+}
+
+.relatorio-page-wrapper {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.relatorio-page-wrapper main {
+  flex-grow: 1;
 }

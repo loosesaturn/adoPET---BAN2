@@ -2,19 +2,21 @@
 // AdoPET/animais.php
 require_once 'helpers.php';
 require_once 'db.php';
-header('Content-Type: text/html; charset=utf-8');
 $page_title = 'Animais Disponíveis para Adoção';
 include 'templates/header.php';
 
 $conn = get_db_connection();
-$todos_animais = [];
-$query = "SELECT a.*, u.nome as nome_doador, e.nome as nome_especie FROM animais a
-JOIN usuarios u ON a.id_usuario = u.id_usuario
-JOIN especies e ON a.id_especie = e.id_especie
-WHERE a.status = 'Ativo'";
+
+$query = "SELECT a.*, u.nome as nome_doador, e.nome as nome_especie 
+          FROM animais a
+          JOIN usuarios u ON a.id_usuario = u.id
+          JOIN especies e ON a.id_especie = e.id";
+
 $params = [];
 $types = '';
 $conditions = [];
+
+$conditions[] = "a.disponivel = 1";
 
 $search_term = $_GET['search'] ?? '';
 if (!empty($search_term)) {
@@ -47,18 +49,20 @@ if ($genero_sel) {
 }
 
 $especies = [];
-$especie_query = "SELECT id_especie, nome FROM especies ORDER BY nome ASC";
+$especie_query = "SELECT id, nome FROM especies ORDER BY nome ASC";
 $especie_result = $conn->query($especie_query);
 if ($especie_result) {
     $especies = $especie_result->fetch_all(MYSQLI_ASSOC);
 }
 
 if (!empty($conditions)) {
-    $query .= " AND " . implode(" AND ", $conditions);
+    $query .= " WHERE " . implode(" AND ", $conditions);
 }
 $query .= " ORDER BY a.data_cadastro DESC";
 
 $stmt = $conn->prepare($query);
+if ($stmt === false) { die("Erro ao preparar a consulta: " . $conn->error); }
+
 if (!empty($params)) {
     $stmt->bind_param($types, ...$params);
 }
@@ -77,21 +81,21 @@ $conn->close();
         <h3>Encontre seu novo amigo</h3>
         <form action="animais.php" method="GET">
             <div class="filter-group search-bar" style="grid-column: 1 / -1;">
-                 <label for="search" style="display: none;">Buscar</label>
-                 <input type="text" name="search" id="search" placeholder="Busque por nome ou palavra-chave..." value="<?php echo htmlspecialchars($search_term); ?>">
+                <label for="search" style="display: none;">Buscar</label>
+                <input type="text" name="search" id="search" placeholder="Busque por nome ou palavra-chave..." value="<?php echo htmlspecialchars($search_term); ?>">
             </div>
 
-    <div class="filter-group">
-        <label for="especie">Espécie:</label>
-        <select name="especie" id="especie">
-        <option value="">Todas</option>
-            <?php foreach ($especies as $esp): ?>
-                <option value="<?php echo $esp['id_especie']; ?>" <?php echo ($especie_sel == $esp['id_especie']) ? 'selected' : ''; ?>>
-                    <?php echo htmlspecialchars($esp['nome']); ?>
-                </option>
-            <?php endforeach; ?>
-        </select>
-    </div>
+            <div class="filter-group">
+                <label for="especie">Espécie:</label>
+                <select name="especie" id="especie">
+                    <option value="">Todas</option>
+                    <?php foreach ($especies as $esp): ?>
+                        <option value="<?php echo $esp['id']; ?>" <?php echo ($especie_sel == $esp['id']) ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars($esp['nome']); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
 
             <div class="filter-group">
                 <label for="porte">Porte:</label>
@@ -120,17 +124,20 @@ $conn->close();
         <?php if (!empty($todos_animais)): ?>
             <?php foreach ($todos_animais as $animal): ?>
                 <div class="animal-card">
-                    <img src="uploads/<?php echo htmlspecialchars($animal['foto_url']); ?>" alt="Foto do <?php echo htmlspecialchars($animal['nome']); ?>">
+                    <img src="<?php echo $animal['foto_url'] 
+                        ? 'uploads/' . htmlspecialchars($animal['foto_url']) 
+                        : 'static/img/placeholder.png'; ?>" 
+                        alt="Foto do <?php echo htmlspecialchars($animal['nome']); ?>">
                     <h3><?php echo htmlspecialchars($animal['nome']); ?></h3>
-                    <p><?php echo htmlspecialchars($animal['nome_especie']); ?> - <?php echo htmlspecialchars($animal['idade']); ?></p>
+                    <p><?php echo htmlspecialchars($animal['nome_especie']); ?> - Idade: <?php echo htmlspecialchars($animal['idade']); ?></p>
                     <p>Doador(a): <?php echo htmlspecialchars($animal['nome_doador']); ?></p>
                     <div class="card-actions">
-                        <a href="animal_detalhes.php?id=<?php echo $animal['id_animais']; ?>" class="btn-primary btn-small">Ver Detalhes</a>
+                        <a href="animal_detalhes.php?id=<?php echo $animal['id']; ?>" class="btn-primary btn-small">Ver Detalhes</a>
                     </div>
                 </div>
             <?php endforeach; ?>
         <?php else: ?>
-            <p class="info-message" style="text-align: center; grid-column: 1 / -1;">Nenhum animal encontrado com os filtros selecionados.</p>
+            <p style="text-align: center; grid-column: 1 / -1;">Nenhum animal encontrado com os filtros selecionados.</p>
         <?php endif; ?>
     </div>
 </section>

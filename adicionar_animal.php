@@ -1,13 +1,10 @@
 <?php
 // AdoPET/adicionar_animal.php
+require_once 'db.php';
+require_once 'helpers.php';
 session_start();
 header('Content-Type: text/html; charset=utf-8');
-require_once 'db.php';
 $page_title = 'Adicionar Novo Animal';
-
-function set_flash_message($message, $type) {
-    $_SESSION['flash_message'] = ['message' => $message, 'type' => $type];
-}
 
 if (!isset($_SESSION['user_id'])) {
     set_flash_message('Faça login para adicionar um animal.', 'warning');
@@ -18,18 +15,18 @@ if (!isset($_SESSION['user_id'])) {
 $conn = get_db_connection();
 
 $especies = [];
-$stmt_especie = $conn->prepare("SELECT id_especie, nome FROM especies");
-$stmt_especie->execute();
-$result_especie = $stmt_especie->get_result();
-while ($row = $result_especie->fetch_assoc()) {
-    $especies[] = $row;
+$especie_query = "SELECT id, nome FROM especies ORDER BY nome ASC";
+$result_especie = $conn->query($especie_query);
+if ($result_especie) {
+    $especies = $result_especie->fetch_all(MYSQLI_ASSOC);
 }
-$stmt_especie->close();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $foto_url = 'default_animal.jpg';
-
+    $foto_url = null;
     if (isset($_FILES['foto']) && $_FILES['foto']['error'] === UPLOAD_ERR_OK) {
+        if (!is_dir('uploads')) {
+            mkdir('uploads', 0755, true);
+        }
         $foto_tmp_name = $_FILES['foto']['tmp_name'];
         $foto_name = basename($_FILES['foto']['name']);
         $file_extension = strtolower(pathinfo($foto_name, PATHINFO_EXTENSION));
@@ -42,10 +39,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (move_uploaded_file($foto_tmp_name, $upload_path)) {
                 $foto_url = $filename;
             } else {
-                set_flash_message('Erro ao mover o arquivo para a pasta "uploads".', 'danger');
+                set_flash_message('Erro ao mover o arquivo de imagem.', 'danger');
             }
         } else {
-            set_flash_message('Tipo de arquivo não permitido. Use: png, jpg, jpeg, gif.', 'danger');
+            set_flash_message('Tipo de arquivo de imagem não permitido.', 'danger');
         }
     }
 
@@ -61,15 +58,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $descricao = $_POST['descricao'];
     $id_usuario = $_SESSION['user_id'];
 
-    $stmt = $conn->prepare("INSERT INTO animais (nome, id_especie, raca, idade, genero, porte, castrado, vacinado, vermifugado, descricao, foto_url, id_usuario) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    $stmt->bind_param("sissssiiisss", $nome, $id_especie, $raca, $idade, $genero, $porte, $castrado, $vacinado, $vermifugado, $descricao, $foto_url, $id_usuario);
+    $stmt = $conn->prepare("INSERT INTO animais (nome, id_especie, raca, idade, genero, porte, castrado, vacinado, vermifugado, descricao, foto_url, id_usuario, disponivel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)");
+    $stmt->bind_param("sissssiiissi", $nome, $id_especie, $raca, $idade, $genero, $porte, $castrado, $vacinado, $vermifugado, $descricao, $foto_url, $id_usuario);
 
     if ($stmt->execute()) {
         set_flash_message('Animal cadastrado com sucesso!', 'success');
         header('Location: dashboard.php');
         exit();
     } else {
-        error_log('Erro no DB: ' . $stmt->error);
         set_flash_message('Erro ao cadastrar animal: ' . $stmt->error, 'danger');
     }
 }
@@ -87,20 +83,15 @@ include 'templates/header.php';
         <select name="especie" id="especie" required>
             <option value="">Selecione</option>
             <?php foreach ($especies as $esp): ?>
-                <option value="<?php echo $esp['id_especie']; ?>"><?php echo htmlspecialchars($esp['nome']); ?></option>
+                <option value="<?php echo $esp['id']; ?>"><?php echo htmlspecialchars($esp['nome']); ?></option>
             <?php endforeach; ?>
         </select>
 
         <label for="raca">Raça:</label>
-        <input type="text" id="raca" name="raca" placeholder="Ex: SRD">
+        <input type="text" id="raca" name="raca" placeholder="Ex: SRD (Sem Raça Definida)">
 
         <label for="idade">Idade:</label>
-        <select name="idade" id="idade" required>
-            <option value="">Selecione</option>
-            <option value="Filhote">Filhote</option>
-            <option value="Adulto">Adulto</option>
-            <option value="Idoso">Idoso</option>
-        </select>
+        <input type="number" id="idade" name="idade" required min="0">
 
         <label for="genero">Gênero:</label>
         <select name="genero" id="genero" required>
@@ -120,7 +111,7 @@ include 'templates/header.php';
         <div class="checkbox-group">
             <label><input type="checkbox" name="castrado"> Castrado</label>
             <label><input type="checkbox" name="vacinado"> Vacinado</label>
-            <label><input type="checkbox" name="vermifugado"> Vermifugado</label>
+            <label><input type="checkbox"name="vermifugado"> Vermifugado</label>
         </div>
 
         <label for="descricao">Descrição e Personalidade:</label>
@@ -128,10 +119,13 @@ include 'templates/header.php';
 
         <label for="foto">Foto do Animal:</label>
         <input type="file" id="foto" name="foto" accept="image/*">
-        <small>Tipos permitidos: PNG, JPG, JPEG, GIF.</small>
+        <small class="help-text">Tipos permitidos: PNG, JPG, JPEG, GIF.</small>
 
         <button type="submit" class="btn-primary">Cadastrar Animal</button>
     </form>
 </section>
 
-<?php include 'templates/footer.php'; ?>
+<?php 
+$conn->close(); // Fechar a conexão aqui se ela não foi fechada no POST
+include 'templates/footer.php'; 
+?>

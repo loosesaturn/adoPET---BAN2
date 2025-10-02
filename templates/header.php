@@ -29,6 +29,7 @@ $current_page = basename($_SERVER['PHP_SELF']);
                         <ul class="dropdown-content">
                             <li><a href="dashboard.php"><i class="fas fa-tachometer-alt"></i> Meu Painel</a></li>
                             <li><a href="editar_perfil.php"><i class="fas fa-user-edit"></i> Editar Perfil</a></li>
+                            <li><a href="relatorios.php"><i class="fas fa-chart-bar"></i> Relatórios</a></li>
                             <li><a href="logout.php"><i class="fas fa-sign-out-alt"></i> Sair</a></li>
                         </ul>
                     </li>

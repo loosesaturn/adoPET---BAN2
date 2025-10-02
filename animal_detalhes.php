@@ -12,33 +12,35 @@ if (!$animal_id) {
 
 $conn = get_db_connection();
 $stmt = $conn->prepare("SELECT a.*, u.nome as nome_doador, u.email as email_doador, e.nome as nome_especie 
-                        FROM animais a 
-                        JOIN usuarios u ON a.id_usuario = u.id_usuario 
-                        JOIN especies e ON a.id_especie = e.id_especie 
-                        WHERE a.id_animais = ?");
+                         FROM animais a 
+                         JOIN usuarios u ON a.id_usuario = u.id 
+                         JOIN especies e ON a.id_especie = e.id 
+                         WHERE a.id = ?");
 $stmt->bind_param("i", $animal_id);
 $stmt->execute();
 $result = $stmt->get_result();
 $animal = $result->fetch_assoc();
 $stmt->close();
 
-$telefone_doador = '';
-$tel_stmt = $conn->prepare("SELECT CONCAT(ddd, ' ', numero) as telefone FROM telefones WHERE id_usuario = ?");
-$tel_stmt->bind_param("i", $animal['id_usuario']);
-$tel_stmt->execute();
-$tel_result = $tel_stmt->get_result();
-if ($tel = $tel_result->fetch_assoc()) {
-    $telefone_doador = $tel['telefone'];
-}
-$tel_stmt->close();
-
-$conn->close();
-
 if (!$animal) {
     $_SESSION['flash_message'] = ['message' => 'Animal não encontrado.', 'type' => 'danger'];
     header("Location: animais.php");
     exit();
 }
+
+$telefone_doador = '';
+if (!empty($animal['id_usuario'])) {
+    $tel_stmt = $conn->prepare("SELECT CONCAT(ddd, ' ', numero) as telefone FROM telefones WHERE id_usuario = ?");
+    $tel_stmt->bind_param("i", $animal['id_usuario']);
+    $tel_stmt->execute();
+    $tel_result = $tel_stmt->get_result();
+    if ($tel = $tel_result->fetch_assoc()) {
+        $telefone_doador = $tel['telefone'];
+    }
+    $tel_stmt->close();
+}
+
+$conn->close();
 
 $page_title = htmlspecialchars($animal['nome']) . ' - Detalhes';
 include 'templates/header.php';
@@ -86,18 +88,18 @@ include 'templates/header.php';
             </div>
 
             <div class="info-card">
-                <h3><?php echo ($animal['status'] === 'Ativo') ? 'Quero Adotar!' : 'Status'; ?></h3>
+                <h3><?php echo (!empty($animal['disponivel']) && $animal['disponivel'] == 1) ? 'Quero Adotar!' : 'Status'; ?></h3>
 
-                <?php if ($animal['status'] === 'Ativo'): ?>
+                <?php if (!empty($animal['disponivel']) && $animal['disponivel'] == 1): ?>
                     <?php if (isset($_SESSION['user_id'])): ?>
                         <p><strong>Doador(a):</strong> <?php echo htmlspecialchars($animal['nome_doador']); ?></p>
                         <p><strong>Email:</strong> <a href="mailto:<?php echo htmlspecialchars($animal['email_doador']); ?>"><?php echo htmlspecialchars($animal['email_doador']); ?></a></p>
                         <p><strong>Telefone:</strong> <?php echo htmlspecialchars($telefone_doador ?: 'Não informado'); ?></p>
 
-                        <?php if ($_SESSION['user_type'] == 'Pessoa Fisica' && $_SESSION['user_id'] != $animal['id_usuario']): ?>
+                        <?php if ($_SESSION['user_type'] == 2 && $_SESSION['user_id'] != $animal['id_usuario']): ?>
                             <div class="manifestar-interesse-form">
                                 <form action="manifestar_interesse.php" method="POST">
-                                    <input type="hidden" name="animal_id" value="<?php echo $animal['id_animais']; ?>">
+                                    <input type="hidden" name="animal_id" value="<?php echo $animal['id']; ?>">
                                     <label for="mensagem">Deixe uma mensagem para o doador:</label>
                                     <textarea id="mensagem" name="mensagem" rows="4" placeholder="Conte um pouco sobre você e por que gostaria de adotar este animal." required></textarea>
                                     <button type="submit" class="btn-primary">Enviar Interesse</button>
@@ -111,10 +113,11 @@ include 'templates/header.php';
                         <p>Faça <a href="login.php">login</a> para ver os dados de contato do doador e manifestar interesse.</p>
                     <?php endif; ?>
                 <?php else: ?>
-                   <p><strong>Status:</strong> <?php echo htmlspecialchars($animal['status']); ?></p>
+                   <p><strong>Status:</strong> Adotado/Indisponível</p>
                 <?php endif; ?>
             </div>
         </div>
     </div>
 </section>
 
+<?php include 'templates/footer.php'; ?>

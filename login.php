@@ -24,9 +24,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($usuario && password_verify($senha, $usuario['senha'])) {
         session_regenerate_id(); 
-        $_SESSION['user_id'] = $usuario['id_usuario'];
+        $_SESSION['user_id'] = $usuario['id'];
         $_SESSION['user_name'] = $usuario['nome'];
-        $_SESSION['user_type'] = $usuario['tipo_usuario'];
+        $_SESSION['user_type'] = $usuario['id_tipo_usuario'];
         set_flash_message('Bem-vindo(a), ' . $usuario['nome'] . '!', 'success');
         header("Location: dashboard.php");
         exit();

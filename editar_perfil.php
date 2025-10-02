@@ -1,13 +1,10 @@
 <?php
 // AdoPET/editar_perfil.php
 require_once 'db.php';
+require_once 'helpers.php';
 session_start();
 header('Content-Type: text/html; charset=utf-8');
 $page_title = 'Editar Perfil';
-
-function set_flash_message($message, $type) {
-    $_SESSION['flash_message'] = ['message' => $message, 'type' => $type];
-}
 
 include 'templates/header.php';
 
@@ -22,7 +19,8 @@ $conn = get_db_connection();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nome = $_POST['nome'];
-    $descricao = ($_SESSION['user_type'] == 'ONG') ? ($_POST['descricao'] ?? null) : null;
+    $user_type_descricao = $_SESSION['user_type_descricao'] ?? '';
+    $descricao = ($user_type_descricao == 'ONG') ? ($_POST['descricao'] ?? null) : null;
 
     // Endereço
     $rua = $_POST['rua'] ?? '';
@@ -37,18 +35,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $numero_tel = $_POST['numero_telefone'] ?? '';
 
     // Atualizar usuário
-    if ($_SESSION['user_type'] == 'ONG') {
-        $stmt = $conn->prepare("UPDATE usuarios SET nome = ?, descricao = ? WHERE id_usuario = ?");
+    if ($user_type_descricao == 'ONG') {
+        $stmt = $conn->prepare("UPDATE usuarios SET nome = ?, descricao = ? WHERE id = ?");
         $stmt->bind_param("ssi", $nome, $descricao, $user_id);
     } else {
-        $stmt = $conn->prepare("UPDATE usuarios SET nome = ? WHERE id_usuario = ?");
+        $stmt = $conn->prepare("UPDATE usuarios SET nome = ? WHERE id = ?");
         $stmt->bind_param("si", $nome, $user_id);
     }
     $stmt->execute();
     $stmt->close();
-
+    
     // Atualizar endereço
-    $stmt_end = $conn->prepare("UPDATE enderecos SET rua = ?, numero = ?, bairro = ?, cep = ?, cidade = ?, estado = ? WHERE id_endereco = (SELECT id_endereco FROM usuarios WHERE id_usuario = ?)");
+    $stmt_end = $conn->prepare("UPDATE enderecos SET rua = ?, numero = ?, bairro = ?, cep = ?, cidade = ?, estado = ? WHERE id = (SELECT id_endereco FROM usuarios WHERE id = ?)");
     $stmt_end->bind_param("ssssssi", $rua, $numero, $bairro, $cep, $cidade, $estado, $user_id);
     $stmt_end->execute();
     $stmt_end->close();
@@ -66,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Buscar dados
-$stmt = $conn->prepare("SELECT u.*, e.* FROM usuarios u LEFT JOIN enderecos e ON u.id_endereco = e.id_endereco WHERE u.id_usuario = ?");
+$stmt = $conn->prepare("SELECT u.*, e.* FROM usuarios u LEFT JOIN enderecos e ON u.id_endereco = e.id WHERE u.id = ?");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $usuario = $stmt->get_result()->fetch_assoc();
@@ -110,7 +108,7 @@ $conn->close();
         <label for="cidade">Cidade:</label>
         <input type="text" id="cidade" name="cidade" required value="<?php echo htmlspecialchars($usuario['cidade'] ?? ''); ?>">
 
-        <label for="estado">Estado:</label>
+        <label for="estado">Estado (UF):</label>
         <input type="text" id="estado" name="estado" maxlength="2" required value="<?php echo htmlspecialchars($usuario['estado'] ?? ''); ?>">
 
         <h3>Telefone</h3>
@@ -120,7 +118,7 @@ $conn->close();
         <label for="numero_telefone">Número:</label>
         <input type="text" id="numero_telefone" name="numero_telefone" required value="<?php echo htmlspecialchars($telefone['numero']); ?>">
 
-        <?php if ($_SESSION['user_type'] == 'ONG'): ?>
+        <?php if (($perfil_usuario['tipo_usuario'] ?? '') == 'ONG'): ?>
             <label for="descricao">Descrição da ONG:</label>
             <textarea id="descricao" name="descricao" rows="4"><?php echo htmlspecialchars($usuario['descricao'] ?? ''); ?></textarea>
         <?php endif; ?>
@@ -132,7 +130,7 @@ $conn->close();
 <script src="https://unpkg.com/imask"></script>
 <script>
     IMask(document.getElementById('cep'), { mask: '00000-000' });
-    IMask(document.getElementById('ddd'), { mask: '000' });
+    IMask(document.getElementById('ddd'), { mask: '00' });
     IMask(document.getElementById('numero_telefone'), {
         mask: [
             { mask: '0000-0000' },

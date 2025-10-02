@@ -1,13 +1,9 @@
 <?php
 // AdoPET/editar_animal.php
 require_once 'db.php';
+require_once 'helpers.php';
 session_start();
-header('Content-Type: text/html; charset=utf-8');
 $page_title = 'Editar Animal';
-
-function set_flash_message($message, $type) {
-    $_SESSION['flash_message'] = ['message' => $message, 'type' => $type];
-}
 
 include 'templates/header.php';
 
@@ -27,7 +23,7 @@ $conn = get_db_connection();
 $user_id = $_SESSION['user_id'];
 
 // Buscar animal
-$stmt = $conn->prepare("SELECT * FROM animais WHERE id_animais = ? AND id_usuario = ?");
+$stmt = $conn->prepare("SELECT * FROM animais WHERE id = ? AND id_usuario = ?");
 $stmt->bind_param("ii", $animal_id, $user_id);
 $stmt->execute();
 $animal = $stmt->get_result()->fetch_assoc();
@@ -41,7 +37,7 @@ if (!$animal) {
 
 // Buscar espécies
 $especies = [];
-$stmt_especie = $conn->prepare("SELECT id_especie, nome FROM especies");
+$stmt_especie = $conn->prepare("SELECT id, nome FROM especies ORDER BY nome");
 $stmt_especie->execute();
 $result_especie = $stmt_especie->get_result();
 while ($row = $result_especie->fetch_assoc()) {
@@ -52,58 +48,48 @@ $stmt_especie->close();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nome = $_POST['nome'];
     $id_especie = $_POST['especie'];
-    $raca = $_POST['raca'] ?: null;
-    $idade = $_POST['idade'] ?: null;
+    $raca = $_POST['raca'] ?: 'Não definida';
+    $idade = $_POST['idade'];
     $genero = $_POST['genero'];
     $porte = $_POST['porte'];
     $castrado = isset($_POST['castrado']) ? 1 : 0;
     $vacinado = isset($_POST['vacinado']) ? 1 : 0;
     $vermifugado = isset($_POST['vermifugado']) ? 1 : 0;
     $descricao = $_POST['descricao'];
-    $status = $_POST['status']; 
+    $disponivel = $_POST['disponivel']; 
 
     $foto_url = $animal['foto_url'];
     if (isset($_FILES['foto']) && $_FILES['foto']['error'] == 0) {
-        $allowed_extensions = ['png', 'jpg', 'jpeg', 'gif'];
-        $file_extension = strtolower(pathinfo($_FILES['foto']['name'], PATHINFO_EXTENSION));
-
-        if (in_array($file_extension, $allowed_extensions)) {
-            if ($foto_url !== 'default_animal.jpg' && file_exists('uploads/' . $foto_url)) {
-                unlink('uploads/' . $foto_url);
-            }
-            $filename = uniqid('animal_', true) . '.' . $file_extension;
-            $upload_path = 'uploads/' . $filename;
-            if (move_uploaded_file($_FILES['foto']['tmp_name'], $upload_path)) {
-                $foto_url = $filename;
-            }
-        }
+        
     }
 
-    $stmt = $conn->prepare("UPDATE animais SET nome = ?, id_especie = ?, raca = ?, idade = ?, genero = ?, porte = ?, castrado = ?, vacinado = ?, vermifugado = ?, status = ?, descricao = ?, foto_url = ? WHERE id_animais = ?");
-    $stmt->bind_param("sissssssssssi", $nome, $id_especie, $raca, $idade, $genero, $porte, $castrado, $vacinado, $vermifugado, $status, $descricao, $foto_url, $animal_id);
+    $stmt_update = $conn->prepare("UPDATE animais SET nome = ?, id_especie = ?, raca = ?, idade = ?, genero = ?, porte = ?, castrado = ?, vacinado = ?, vermifugado = ?, disponivel = ?, descricao = ?, foto_url = ? WHERE id = ?");
+    $stmt_update->bind_param("sissssiiisssi", $nome, $id_especie, $raca, $idade, $genero, $porte, $castrado, $vacinado, $vermifugado, $disponivel, $descricao, $foto_url, $animal_id);
 
-    if ($stmt->execute()) {
+    if ($stmt_update->execute()) {
         set_flash_message('Animal atualizado com sucesso!', 'success');
         header('Location: dashboard.php');
         exit();
     } else {
-        set_flash_message('Erro ao atualizar animal: ' . $stmt->error, 'danger');
+        set_flash_message('Erro ao atualizar animal: ' . $stmt_update->error, 'danger');
     }
-    $stmt->close();
+    $stmt_update->close();
+    $conn->close(); 
+    header("Location: editar_animal.php?id=" . $animal_id); 
+    exit();
 }
-$conn->close();
 ?>
 
 <section class="form-section">
     <h2>Editar Animal: <?php echo htmlspecialchars($animal['nome']); ?></h2>
-    <form method="POST" action="editar_animal.php?id=<?php echo $animal['id_animais']; ?>" enctype="multipart/form-data">
+    <form method="POST" action="editar_animal.php?id=<?php echo $animal['id']; ?>" enctype="multipart/form-data">
         <label for="nome">Nome do Animal:</label>
         <input type="text" id="nome" name="nome" value="<?php echo htmlspecialchars($animal['nome']); ?>" required>
 
         <label for="especie">Espécie:</label>
         <select name="especie" id="especie" required>
             <?php foreach ($especies as $esp): ?>
-                <option value="<?php echo $esp['id_especie']; ?>" <?php if ($animal['id_especie'] == $esp['id_especie']) echo 'selected'; ?>>
+                <option value="<?php echo $esp['id']; ?>" <?php if ($animal['id_especie'] == $esp['id']) echo 'selected'; ?>>
                     <?php echo htmlspecialchars($esp['nome']); ?>
                 </option>
             <?php endforeach; ?>
@@ -112,12 +98,8 @@ $conn->close();
         <label for="raca">Raça:</label>
         <input type="text" id="raca" name="raca" value="<?php echo htmlspecialchars($animal['raca'] ?? ''); ?>">
 
-        <label for="idade">Idade:</label>
-        <select name="idade" id="idade" required>
-            <option value="Filhote" <?php if ($animal['idade'] == 'Filhote') echo 'selected'; ?>>Filhote</option>
-            <option value="Adulto" <?php if ($animal['idade'] == 'Adulto') echo 'selected'; ?>>Adulto</option>
-            <option value="Idoso" <?php if ($animal['idade'] == 'Idoso') echo 'selected'; ?>>Idoso</option>
-        </select>
+        <label for="idade">Idade (anos):</label>
+        <input type="number" id="idade" name="idade" required value="<?php echo htmlspecialchars($animal['idade']); ?>">
 
         <label for="genero">Gênero:</label>
         <select name="genero" id="genero" required>
@@ -132,11 +114,10 @@ $conn->close();
             <option value="Grande" <?php if ($animal['porte'] == 'Grande') echo 'selected'; ?>>Grande</option>
         </select>
 
-        <label for="status">Status:</label>
-        <select name="status" id="status" required>
-            <option value="Ativo" <?php if ($animal['status'] == 'Ativo') echo 'selected'; ?>>Ativo</option>
-            <option value="Inativo" <?php if ($animal['status'] == 'Inativo') echo 'selected'; ?>>Inativo</option>
-            <option value="Adotado" <?php if ($animal['status'] == 'Adotado') echo 'selected'; ?>>Adotado</option>
+        <label for="disponivel">Disponibilidade:</label>
+        <select name="disponivel" id="disponivel" required>
+            <option value="1" <?php if ($animal['disponivel'] == 1) echo 'selected'; ?>>Disponível</option>
+            <option value="0" <?php if ($animal['disponivel'] == 0) echo 'selected'; ?>>Adotado/Indisponível</option>
         </select>
 
         <div class="checkbox-group">
@@ -149,12 +130,27 @@ $conn->close();
         <textarea id="descricao" name="descricao" rows="6" required><?php echo htmlspecialchars($animal['descricao']); ?></textarea>
 
         <label for="foto">Alterar Foto do Animal:</label>
-        <img src="uploads/<?php echo htmlspecialchars($animal['foto_url']); ?>" alt="Foto atual" style="max-width: 150px; display: block; margin-bottom: 10px;">
+        <?php if (!empty($animal['foto_url'])): ?>
+            <img src="uploads/<?php echo htmlspecialchars($animal['foto_url']); ?>" alt="Foto atual" style="max-width: 150px; display: block; margin-bottom: 10px;">
+        <?php endif; ?>
         <input type="file" id="foto" name="foto" accept="image/*">
-        <small>Deixe em branco para manter a foto atual.</small>
+        <small class="help-text">Deixe em branco para manter a foto atual.</small>
 
         <button type="submit" class="btn-primary">Atualizar Animal</button>
     </form>
+    
+    <hr style="margin-top: 40px;">
+    <h3 style="color: #dc3545;">Zona de Perigo</h3>
+    <p>A exclusão de um animal é uma ação permanente e não pode ser desfeita.</p>
+    <form action="excluir_animal.php" method="POST" onsubmit="return confirm('Tem certeza ABSOLUTA que deseja excluir este animal? Esta ação não pode ser desfeita.');">
+        <input type="hidden" name="id_animal" value="<?php echo $animal['id']; ?>">
+        <button type="submit" style="background-color: #dc3545; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer;">Excluir Animal</button>
+    </form>
 </section>
 
-<?php include 'templates/footer.php'; ?>
+<?php 
+if (isset($conn)) {
+    $conn->close();
+}
+include 'templates/footer.php'; 
+?>
